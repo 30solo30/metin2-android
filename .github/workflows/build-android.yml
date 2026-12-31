@@ -33,6 +33,46 @@ jobs:
         with:
           gradle-version: '8.1.1'
 
+      - name: Stage game assets and audit missing data
+        run: |
+          set -e
+          REPO_ROOT="$PWD"
+          CLIENT_DIR="$REPO_ROOT/r10dev.net OPENGL-ITJA"
+          ASSETS_DIR="$CLIENT_DIR/android/app/src/main/assets"
+          mkdir -p "$ASSETS_DIR"
+
+          echo "=== Checking repository data folders ==="
+          copied=0
+          for folder in "pack" "data" "locale" "BGM" "miles" "property" "sound" "textures"; do
+            for candidate in "$CLIENT_DIR/$folder" "$REPO_ROOT/$folder"; do
+              if [ -d "$candidate" ] && [ "$(ls -A "$candidate" 2>/dev/null)" ]; then
+                echo "Copying $candidate -> $ASSETS_DIR/$folder"
+                mkdir -p "$ASSETS_DIR/$folder"
+                cp -r "$candidate/." "$ASSETS_DIR/$folder/"
+                copied=$((copied + 1))
+              fi
+            done
+          done
+
+          echo "=== Checking prebuilt archives (.zip/.7z/.tar/.pak/.bin) ==="
+          while IFS= read -r -d '' archive; do
+            size=$(stat -c%s "$archive" 2>/dev/null || echo 0)
+            if [ "$size" -gt 1048576 ]; then
+              echo "Copying archive: $archive ($size bytes)"
+              cp -f "$archive" "$ASSETS_DIR/"
+              copied=$((copied + 1))
+            fi
+          done < <(find "$CLIENT_DIR" -maxdepth 3 -type f \( -name "*.zip" -o -name "*.7z" -o -name "*.tar*" -o -name "*.obb" \) -print0 2>/dev/null || true)
+
+          echo "=== Assets summary ==="
+          ls -lh "$ASSETS_DIR" || true
+          du -sh "$ASSETS_DIR" || true
+
+          if [ "$copied" -eq 0 ]; then
+            echo "WARNING: No game pack/data folders or large archives were found in the repo."
+            echo "WARNING: APK will only contain existing assets (e.g. servera.json) and may still show a black screen."
+          fi
+
       - name: Build with Gradle
         working-directory: r10dev.net OPENGL-ITJA/android
         run: |
