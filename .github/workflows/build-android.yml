@@ -38,21 +38,23 @@ jobs:
         run: |
           python3 - <<'EOF'
           from pathlib import Path
-          for p in Path("app").rglob("*"):
-              if p.name in ("build.gradle", "build.gradle.kts", "CMakeLists.txt") and p.is_file():
+          exts = {".gradle", ".kts", ".cmake", ".mk", ".properties"}
+          for p in Path(".").rglob("*"):
+              if p.is_file() and (p.suffix in exts or p.name == "CMakeLists.txt"):
                   txt = p.read_text(encoding="utf-8", errors="ignore")
                   if "x86_64" in txt:
                       p.write_text(txt.replace("x86_64", "arm64-v8a"), encoding="utf-8")
                       print("Patched:", p)
+          for d in Path(".").rglob("x86_64"):
+              if d.is_dir():
+                  print("Found x86_64 dir:", d)
           EOF
-          gradle assembleDebug \
+          gradle --rerun-tasks assembleDebug \
             -Pandroid.injected.abi=arm64-v8a \
-            -Pandroid.injected.abis=arm64-v8a \
-            -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a
+            -Pandroid.injected.abis=arm64-v8a
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: metin2-mobile-debug-apk
           path: r10dev.net OPENGL-ITJA/android/app/build/outputs/apk/debug/app-debug.apk
-
