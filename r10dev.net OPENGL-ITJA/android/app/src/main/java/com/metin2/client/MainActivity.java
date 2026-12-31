@@ -58,6 +58,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
         sInstance = this;
         mDataDir = getExternalFilesDir(null);
+        if (mDataDir == null) {
+            mDataDir = getFilesDir();
+        }
         setRequestedOrientation(isPortraitConfigured(mDataDir)
                 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -98,9 +101,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     private void startDownload() {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        mAction.setVisibility(View.GONE);
+        if (mAction != null)
+            mAction.setVisibility(View.GONE);
         final String verb = BuildConfig.M2_DATA_BUNDLED ? "Unpacking" : "Downloading";
-        mStatus.setText(verb + " game data...");
+        setStatus(verb + " game data...");
         new Thread(new Runnable() {
             public void run() {
                 try {
@@ -108,8 +112,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                         public void onProgress(final long done, final long total) {
                             runOnUiThread(new Runnable() {
                                 public void run() {
-                                    mStatus.setText(String.format(verb + " game data... %d / %d MB", done >> 20, Math.max(total, 0) >> 20));
-                                    if (total > 0)
+                                    if (isFinishing() || isDestroyed())
+                                        return;
+                                    if (mStatus != null) {
+                                        mStatus.setText(String.format(verb + " game data... %d / %d MB", done >> 20, Math.max(total, 0) >> 20));
+                                    }
+                                    if (mProgress != null && total > 0)
                                         mProgress.setProgress((int) (done * 1000 / total));
                                 }
                             });
@@ -117,6 +125,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     });
                     runOnUiThread(new Runnable() {
                         public void run() {
+                            if (isFinishing() || isDestroyed())
+                                return;
                             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                             prepareAndStart();
                         }
@@ -124,9 +134,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
                         public void run() {
+                            if (isFinishing() || isDestroyed())
+                                return;
                             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                            mStatus.setText(verb + " failed: " + e.getMessage());
-                            mAction.setVisibility(View.VISIBLE);
+                            if (mStatus != null)
+                                mStatus.setText(verb + " failed: " + e.getMessage());
+                            if (mAction != null)
+                                mAction.setVisibility(View.VISIBLE);
                         }
                     });
                 }
@@ -142,8 +156,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     prepareAndStart();
                 }
             });
-            mProgress.setIndeterminate(true);
-            mStatus.setText("Starting local server...");
+            if (mProgress != null)
+                mProgress.setIndeterminate(true);
+            setStatus("Starting local server...");
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
         new Thread(new Runnable() {
@@ -163,16 +178,22 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 final DevReporter.Update update = DevReporter.checkForUpdate();
                 runOnUiThread(new Runnable() {
                     public void run() {
+                        if (isFinishing() || isDestroyed())
+                            return;
                         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                         if (!serverUp) {
-                            mProgress.setIndeterminate(false);
-                            mStatus.setTextSize(13);
-                            mStatus.setText("The local server failed to start.\n\n" + failure);
-                            mAction.setVisibility(View.VISIBLE);
+                            if (mProgress != null)
+                                mProgress.setIndeterminate(false);
+                            if (mStatus != null) {
+                                mStatus.setTextSize(13);
+                                mStatus.setText("The local server failed to start.\n\n" + failure);
+                            }
+                            if (mAction != null)
+                                mAction.setVisibility(View.VISIBLE);
                         } else if (update != null)
                             offerUpdate(update);
                         else {
-                            mStatus.setText("Loading game...");
+                            setStatus("Loading game...");
                             startGame();
                         }
                     }
@@ -201,13 +222,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private void setStatus(final String text) {
         runOnUiThread(new Runnable() {
             public void run() {
-                if (mStatus != null)
+                if (!isFinishing() && !isDestroyed() && mStatus != null)
                     mStatus.setText(text);
             }
         });
     }
 
     private void offerUpdate(final DevReporter.Update update) {
+        if (isFinishing() || isDestroyed())
+            return;
         new android.app.AlertDialog.Builder(this)
                 .setTitle("Build " + update.build + " is available")
                 .setPositiveButton("Update", new android.content.DialogInterface.OnClickListener() {
@@ -281,6 +304,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             public void run() {
                 InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
                 GameView view = activity.mView;
+                if (view == null || imm == null)
+                    return;
                 view.mTextInputActive = visible;
                 activity.mFocusBottom = visible ? focusBottom : -1.0f;
                 activity.updateKeyboardShift();
@@ -391,7 +416,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             NativeLib.setSurface(holder.getSurface());
             return;
         }
-        final String dataDir = mDataDir.getAbsolutePath();
+        final String dataDir = mDataDir != null ? mDataDir.getAbsolutePath() : getFilesDir().getAbsolutePath();
         sGameThread = new Thread(new Runnable() {
             public void run() {
                 NativeLib.init(getAssets(), holder.getSurface(), dataDir, width, height);
@@ -490,3 +515,4 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             server.stop();
     }
 }
+
