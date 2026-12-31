@@ -41,3 +41,4 @@ jobs:
         with:
           name: metin2-mobile-debug-apk
           path: r10dev.net OPENGL-ITJA/android/app/build/outputs/apk/debug/*.apk
+#
